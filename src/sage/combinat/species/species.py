@@ -575,7 +575,7 @@ class GenericCombinatorialSpecies(SageObject):
         # term.
         try:
             return series_ring(getattr(self, prefix + "_term")(base_ring),
-                                    self._order())
+                               valuation=self._order())
         except AttributeError:
             pass
 

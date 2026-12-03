@@ -1475,7 +1475,7 @@ class LazyModuleElement(Element):
 
             sage: D = LazyDirichletSeriesRing(QQ, "s")
             sage: L.<z> = LazyLaurentSeriesRing(QQ)
-            sage: e = L(lambda n: 1/factorial(n), 0)
+            sage: e = L(lambda n: 1/factorial(n), valuation=0)
             sage: g = D.undefined(valuation=2)
             sage: o = D(constant=1, valuation=2)
             sage: g.define(o * e(g))
@@ -3155,7 +3155,7 @@ class LazyCauchyProductSeries(LazyModuleElement):
             sage: t = z - z
             sage: t.valuation()
             +Infinity
-            sage: M = L(lambda n: n^2, 0)
+            sage: M = L(lambda n: n^2, valuation=0)
             sage: M.valuation()
             1
             sage: (M - M).valuation()
@@ -3641,9 +3641,9 @@ class LazyCauchyProductSeries(LazyModuleElement):
             sage: 1 / (z*(1-z))
             z^-1 + 1 + z + O(z^2)
 
-            sage: M = L(lambda n: n, 0); M
+            sage: M = L(lambda n: n, valuation=0); M
             z + 2*z^2 + 3*z^3 + 4*z^4 + 5*z^5 + 6*z^6 + O(z^7)
-            sage: N = L(lambda n: 1, 0); N
+            sage: N = L(lambda n: 1, valuation=0); N
             1 + z + z^2 + z^3 + z^4 + z^5 + z^6 + O(z^7)
             sage: P = M / N; P
             z + z^2 + z^3 + z^4 + z^5 + z^6 + z^7 + O(z^8)
@@ -3651,9 +3651,9 @@ class LazyCauchyProductSeries(LazyModuleElement):
         Lazy Laurent series that have a sparse implementation can be divided::
 
             sage: L.<z> = LazyLaurentSeriesRing(ZZ, sparse=True)
-            sage: M = L(lambda n: n, 0); M
+            sage: M = L(lambda n: n, valuation=0); M
             z + 2*z^2 + 3*z^3 + 4*z^4 + 5*z^5 + 6*z^6 + O(z^7)
-            sage: N = L(lambda n: 1, 0); N
+            sage: N = L(lambda n: 1, valuation=0); N
             1 + z + z^2 + z^3 + z^4 + z^5 + z^6 + O(z^7)
             sage: P = M / N; P
             z + z^2 + z^3 + z^4 + z^5 + z^6 + z^7 + O(z^8)
@@ -4392,7 +4392,7 @@ class LazyLaurentSeries(LazyCauchyProductSeries):
         We compose the exponential with a Dirichlet series::
 
             sage: L.<z> = LazyLaurentSeriesRing(QQ)
-            sage: e = L(lambda n: 1/factorial(n), 0)
+            sage: e = L(lambda n: 1/factorial(n), valuation=0)
             sage: D = LazyDirichletSeriesRing(QQ, "s")
             sage: g = D(constant=1)-1
             sage: g
