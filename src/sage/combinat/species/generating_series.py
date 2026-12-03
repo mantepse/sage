@@ -233,7 +233,7 @@ class ExponentialGeneratingSeries(LazyPowerSeries):
             [1, 1, 1, 4/3, 8/3, 128/15, 2048/45, 131072/315, 2097152/315, 536870912/2835]
         """
         P = self.parent()
-        return P(lambda n: self.count(y.count(n)) / factorial(n), 0)
+        return P(lambda n: self.count(y.count(n)) / factorial(n), valuation=0)
 
 
 class ExponentialGeneratingSeriesRing(LazyPowerSeriesRing):
@@ -340,7 +340,7 @@ class CycleIndexSeries(LazySymmetricFunction):
         R = self.base_ring()
         OGS = OrdinaryGeneratingSeriesRing(R)
         return OGS(lambda n: self._ogs_gen(n, self._coeff_stream._approximate_order),
-                   self._coeff_stream._approximate_order)
+                   valuation=self._coeff_stream._approximate_order)
 
     def _ogs_gen(self, n, ao):
         """
@@ -373,7 +373,7 @@ class CycleIndexSeries(LazySymmetricFunction):
         R = self.base_ring()
         EGS = ExponentialGeneratingSeriesRing(R)
         return EGS(lambda n: self._egs_gen(n, self._coeff_stream._approximate_order),
-                   self._coeff_stream._approximate_order)
+                   valuation=self._coeff_stream._approximate_order)
 
     def _egs_gen(self, n, ao):
         """
