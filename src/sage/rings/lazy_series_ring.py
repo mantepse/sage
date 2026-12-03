@@ -469,7 +469,7 @@ class LazySeriesRing(UniqueRepresentation, Parent):
         The input ``x`` is interpreted by the first matching route,
         tried in this order:
 
-        1. ``None``: an uninitialized series (``_undefined``),
+        1. ``None``: an uninitialized series (``undefined``),
         2. the ``coefficients`` keyword: coefficient data
            (``_series_from_coefficient_function``),
         3. data convertible into an element of the ``_flat_data_ring``
@@ -519,18 +519,13 @@ class LazySeriesRing(UniqueRepresentation, Parent):
         # WARNING: if x is not explicitly specified as None, it is
         # set to 0 by Parent.__call__
         if x is None:
-            # Transitional route; ``undefined()`` is the intended API
-            # and the single place constructing an uninitialized stream
-            # (the hooks delegate to it).  The validation of the
-            # arguments that do not apply to an undefined series lives
-            # here in the shim.
             if degree is not None:
                 raise ValueError("the degree must not be given for an undefined series")
             if constant is not None:
                 raise ValueError("the constant must not be given for an undefined series")
             if coefficients is not None:
                 raise ValueError("the coefficients must not be given for an undefined series")
-            return self._undefined(valuation)
+            return self.undefined(valuation)
 
         # The ``coefficients`` escape hatch.  A zero ``x`` (a
         # Python ``int`` or a Sage ``Integer``) is treated as if it had
@@ -720,58 +715,6 @@ class LazySeriesRing(UniqueRepresentation, Parent):
     # Multivariate power series set this attribute per instance
     # (``self._arity != 1``).
     _structured_coefficients = False
-
-    def _undefined(self, valuation):
-        r"""
-        Return an uninitialized series (``x is None`` input).
-
-        This is the transitional route; :meth:`undefined` is the
-        intended API and the single place that constructs the
-        uninitialized stream (this hook delegates to it).  There is no
-        minimal valuation to default to, so an omitted ``valuation``
-        raises here (while :meth:`undefined` raises only at stream
-        construction time, with the stream's own
-        "must be specified for undefined series" message).
-
-        EXAMPLES::
-
-            sage: L = LazyLaurentSeriesRing(QQ, 'z')
-            sage: L(None, valuation=-1)
-            Uninitialized Lazy Series
-            sage: L(None)
-            Traceback (most recent call last):
-            ...
-            ValueError: the valuation must be specified
-
-        A ``define()`` round-trip through this route::
-
-            sage: z = L.gen()
-            sage: e = L(None, valuation=-1)
-            sage: e.define(L.zero())
-            sage: e
-            0
-            sage: e = L(None, valuation=-1)
-            sage: e.define(z^-1 + z^2*e^2)
-            sage: e
-            z^-1 + 1 + 2*z + 5*z^2 + 14*z^3 + 42*z^4 + 132*z^5 + O(z^6)
-
-        The same route for Dirichlet series (whose :meth:`undefined`
-        defaults to valuation 1)::
-
-            sage: D = LazyDirichletSeriesRing(QQ, 's')
-            sage: e = D(None, valuation=1)
-            sage: e.define(D.zero())
-            sage: e
-            0
-            sage: g = D(constant=1, valuation=2)
-            sage: e = D(None, valuation=1)
-            sage: e.define(D.one() + g*e)
-            sage: e
-            1 + 1/(2^s) + 1/(3^s) + 2/4^s + 1/(5^s) + 3/6^s + 1/(7^s) + O(1/(8^s))
-        """
-        if valuation is None:
-            raise ValueError("the valuation must be specified")
-        return self.undefined(valuation)
 
     def _convert_to_flat_data(self, x):
         r"""
@@ -1176,11 +1119,11 @@ class LazySeriesRing(UniqueRepresentation, Parent):
         Return an uninitialized series.
 
         This is the single place that constructs the uninitialized
-        coefficient stream.  The transitional constructor route
-        ``L(None, valuation=...)`` delegates here, but keeps its own
-        historically grown omitted-valuation behavior (for example,
-        ``LazyPowerSeriesRing(QQ, 'z')(None)`` raises while
-        ``undefined()`` defaults to valuation 0).
+        coefficient stream; the constructor route ``L(None,
+        valuation=...)`` delegates here.  An omitted valuation
+        defaults to the minimal valuation, which is determined by
+        ``define()`` for the Laurent series and the pseudo-differential
+        operators.
 
         INPUT:
 
@@ -3713,60 +3656,6 @@ class LazyPowerSeriesRing(LazySeriesRing):
     _valuation_error_message = "the valuation of a Taylor series must be nonnegative"
 
 
-    def _undefined(self, valuation):
-        r"""
-        Return an uninitialized series (``x is None`` input).
-
-        This is the transitional route; :meth:`undefined` is the
-        intended API and the single place that constructs the
-        uninitialized stream (this hook delegates to it).  The
-        omitted-valuation behavior of this route differs from
-        :meth:`undefined` on purpose: this route has no valuation to
-        default to for univariate Taylor series, so ``L(None)``
-        raises, while ``L.undefined()`` (like the multivariate route)
-        defaults to valuation 0.
-
-        EXAMPLES::
-
-            sage: L = LazyPowerSeriesRing(QQ, 'z')
-            sage: L(None, valuation=1)
-            Uninitialized Lazy Series
-            sage: L(None)
-            Traceback (most recent call last):
-            ...
-            ValueError: the valuation must be specified for undefined series
-            sage: L.undefined(0)
-            Uninitialized Lazy Series
-            sage: L = LazyPowerSeriesRing(QQ, 'z,t')
-            sage: L(None)
-            Uninitialized Lazy Series
-
-        ``define()`` round-trips through this route::
-
-            sage: L = LazyPowerSeriesRing(QQ, 'z')
-            sage: z = L.gen()
-            sage: e = L(None, valuation=1)
-            sage: e.define(L.zero())
-            sage: e
-            0
-            sage: e = L(None, valuation=1)
-            sage: e.define(z + (e^2 + e(z^2))/2)
-            sage: e
-            z + z^2 + z^3 + 2*z^4 + 3*z^5 + 6*z^6 + 11*z^7 + O(z^8)
-            sage: L = LazyPowerSeriesRing(QQ, 'z,t')
-            sage: z, t = L.gens()
-            sage: e = L(None, valuation=1)
-            sage: e.define(z + t*e)
-            sage: e
-            z + z*t + z*t^2 + z*t^3 + z*t^4 + z*t^5 + z*t^6 + O(z,t)^8
-        """
-        if valuation is None:
-            if self._arity > 1:
-                valuation = 0
-            else:
-                raise ValueError("the valuation must be specified for undefined series")
-        return self.undefined(valuation)
-
     def _series_from_flat_data(self, x, valuation, degree, constant):
         r"""
         Return the series defined by the polynomial ``x`` (an element
@@ -4433,38 +4322,6 @@ class LazyCompletionGradedAlgebra(LazySeriesRing):
     # The stream entries are the basis elements (graded pieces).
     _structured_coefficients = True
 
-
-    def _undefined(self, valuation):
-        r"""
-        Return an uninitialized series (``x is None`` input).
-
-        This is the transitional route; :meth:`undefined` is the
-        intended API and the single place that constructs the
-        uninitialized stream (this hook delegates to it).  An omitted
-        ``valuation`` defaults to the minimal valuation 0 of a
-        completion, as in :meth:`undefined`.
-
-        EXAMPLES::
-
-            sage: m = SymmetricFunctions(ZZ).m()
-            sage: L = LazySymmetricFunctions(m)
-            sage: L(None, valuation=1)
-            Uninitialized Lazy Series
-            sage: L(None)
-            Uninitialized Lazy Series
-
-        A ``define()`` round-trip through this route::
-
-            sage: e = L(None, valuation=1)
-            sage: e.define(L(m[1]))
-            sage: e
-            m[1]
-            sage: e = L(None, valuation=1)
-            sage: e.define(L(m[2]) + L(m[3]))
-            sage: e
-            m[2] + m[3]
-        """
-        return self.undefined(valuation)
 
     def _series_from_flat_data(self, x, valuation, degree, constant):
         r"""
