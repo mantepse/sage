@@ -243,8 +243,8 @@ class LazySeriesRing(UniqueRepresentation, Parent):
 
         Alternatively, ``x`` can be a list of elements of the base ring.
         Then these elements are read as coefficients of the terms of
-        degrees starting from the ``valuation``. In this case, ``constant``
-        may be just an element of the base ring instead of a tuple or can be
+        degrees starting from the ``valuation``. In this case,
+        ``constant`` may be an element of the base ring, and may be
         simply omitted if it is zero::
 
             sage: f = L([1,2,3,4], valuation=-5)
@@ -3275,117 +3275,117 @@ class LazyPowerSeriesRing(LazySeriesRing):
 
     .. WARNING::
 
-            The behaviour of ``LazyPowerSeries(c)`` for a list ``c``
-            with nonzero last element `e` changed with
-            :issue:`32367`.  To obtain the old behaviour, use
-            ``LazyPowerSeries(c, constant=e)``.
+        The behaviour of ``LazyPowerSeries(c)`` for a list ``c``
+        with nonzero last element `e` changed with
+        :issue:`32367`.  To obtain the old behaviour, use
+        ``LazyPowerSeries(c, constant=e)``.
 
-        EXAMPLES::
+    EXAMPLES::
 
-            sage: L = LazyPowerSeriesRing(GF(2), 'z')
-            sage: L(2)
-            0
-            sage: L(3)
-            1
+        sage: L = LazyPowerSeriesRing(GF(2), 'z')
+        sage: L(2)
+        0
+        sage: L(3)
+        1
 
-            sage: L = LazyPowerSeriesRing(ZZ, 'z')
-            sage: L(lambda i: i, valuation=5, constant=1, degree=10)
-            5*z^5 + 6*z^6 + 7*z^7 + 8*z^8 + 9*z^9 + z^10 + z^11 + z^12 + O(z^13)
+        sage: L = LazyPowerSeriesRing(ZZ, 'z')
+        sage: L(lambda i: i, valuation=5, constant=1, degree=10)
+        5*z^5 + 6*z^6 + 7*z^7 + 8*z^8 + 9*z^9 + z^10 + z^11 + z^12 + O(z^13)
 
-            sage: X = L(constant=5, degree=2); X
-            5*z^2 + 5*z^3 + 5*z^4 + O(z^5)
-            sage: X.valuation()
-            2
+        sage: X = L(constant=5, degree=2); X
+        5*z^2 + 5*z^3 + 5*z^4 + O(z^5)
+        sage: X.valuation()
+        2
 
-            sage: e = L(lambda n: n + 1); e
-            1 + 2*z + 3*z^2 + 4*z^3 + 5*z^4 + 6*z^5 + 7*z^6 + O(z^7)
-            sage: f = e^-1; f
-            1 - 2*z + z^2 + O(z^7)
-            sage: f.coefficient(10)
-            0
-            sage: f[20]
-            0
+        sage: e = L(lambda n: n + 1); e
+        1 + 2*z + 3*z^2 + 4*z^3 + 5*z^4 + 6*z^5 + 7*z^6 + O(z^7)
+        sage: f = e^-1; f
+        1 - 2*z + z^2 + O(z^7)
+        sage: f.coefficient(10)
+        0
+        sage: f[20]
+        0
 
-            sage: L(valuation=2, constant=1)
-            z^2 + z^3 + z^4 + O(z^5)
-            sage: L(constant=1)
-            1 + z + z^2 + O(z^3)
+        sage: L(valuation=2, constant=1)
+        z^2 + z^3 + z^4 + O(z^5)
+        sage: L(constant=1)
+        1 + z + z^2 + O(z^3)
 
-        Alternatively, ``x`` can be a list of elements of the base ring.
-        Then these elements are read as coefficients of the terms of
-        degrees starting from the ``valuation``. In this case,
-        ``constant`` may be simply omitted if it is zero::
+    Alternatively, ``x`` can be a list of elements of the base ring.
+    Then these elements are read as coefficients of the terms of
+    degrees starting from the ``valuation``. In this case,
+    ``constant`` may be simply omitted if it is zero::
 
-            sage: f = L([1,2,3,4], valuation=1); f
-            z + 2*z^2 + 3*z^3 + 4*z^4
+        sage: f = L([1,2,3,4], valuation=1); f
+        z + 2*z^2 + 3*z^3 + 4*z^4
 
-            sage: g = L([1,3,5,7,9], valuation=5, constant=-1); g
-            z^5 + 3*z^6 + 5*z^7 + 7*z^8 + 9*z^9 - z^10 - z^11 - z^12 + O(z^13)
+        sage: g = L([1,3,5,7,9], valuation=5, constant=-1); g
+        z^5 + 3*z^6 + 5*z^7 + 7*z^8 + 9*z^9 - z^10 - z^11 - z^12 + O(z^13)
 
-        Additionally, ``x`` can be a polynomial::
+    Additionally, ``x`` can be a polynomial::
 
-            sage: P.<x> = QQ[]
-            sage: p = x + 3*x^2 + x^5
-            sage: L.<x> = LazyPowerSeriesRing(ZZ)
-            sage: L(p)
-            x + 3*x^2 + x^5
+        sage: P.<x> = QQ[]
+        sage: p = x + 3*x^2 + x^5
+        sage: L.<x> = LazyPowerSeriesRing(ZZ)
+        sage: L(p)
+        x + 3*x^2 + x^5
 
-            sage: L(p, valuation=0)
-            1 + 3*x + x^4
+        sage: L(p, valuation=0)
+        1 + 3*x + x^4
 
-            sage: P.<x, y> = QQ[]
-            sage: p = x + y^2 + x*y
-            sage: L.<x,y> = LazyPowerSeriesRing(ZZ)
-            sage: L(p)
-            x + (x*y+y^2)
+        sage: P.<x, y> = QQ[]
+        sage: p = x + y^2 + x*y
+        sage: L.<x,y> = LazyPowerSeriesRing(ZZ)
+        sage: L(p)
+        x + (x*y+y^2)
 
-        Finally ``x`` can be in the corresponding fraction field::
+    Finally ``x`` can be in the corresponding fraction field::
 
-            sage: R.<a,b,c> = PolynomialRing(ZZ)
-            sage: L = LazyPowerSeriesRing(ZZ, 'a,b,c')
-            sage: aa, bb, cc = L.gens()
-            sage: f = (1 + a + b) / (1 + a*b + c^3); f
-            (a + b + 1)/(c^3 + a*b + 1)
-            sage: f.parent()
-            Fraction Field of Multivariate Polynomial Ring in a, b, c over Integer Ring
-            sage: L(f)                                                                  # needs sage.libs.singular
-            1 + (a+b) - a*b - (a^2*b+a*b^2+c^3) + (a^2*b^2-a*c^3-b*c^3)
-            + (a^3*b^2+a^2*b^3+2*a*b*c^3) - (a^3*b^3-2*a^2*b*c^3-2*a*b^2*c^3-c^6)
-            + O(a,b,c)^7
-            sage: L(f) == (1 + aa + bb) / (1 + aa*bb + cc^3)                            # needs sage.libs.singular
-            True
+        sage: R.<a,b,c> = PolynomialRing(ZZ)
+        sage: L = LazyPowerSeriesRing(ZZ, 'a,b,c')
+        sage: aa, bb, cc = L.gens()
+        sage: f = (1 + a + b) / (1 + a*b + c^3); f
+        (a + b + 1)/(c^3 + a*b + 1)
+        sage: f.parent()
+        Fraction Field of Multivariate Polynomial Ring in a, b, c over Integer Ring
+        sage: L(f)                                                                  # needs sage.libs.singular
+        1 + (a+b) - a*b - (a^2*b+a*b^2+c^3) + (a^2*b^2-a*c^3-b*c^3)
+        + (a^3*b^2+a^2*b^3+2*a*b*c^3) - (a^3*b^3-2*a^2*b*c^3-2*a*b^2*c^3-c^6)
+        + O(a,b,c)^7
+        sage: L(f) == (1 + aa + bb) / (1 + aa*bb + cc^3)                            # needs sage.libs.singular
+        True
 
-        TESTS::
+    TESTS::
 
-            sage: L.<x,y> = LazyPowerSeriesRing(ZZ)
-            sage: L(constant=1)
-            Traceback (most recent call last):
-            ...
-            ValueError: constant must be homogeneous of every degree and therefore zero
+        sage: L.<x,y> = LazyPowerSeriesRing(ZZ)
+        sage: L(constant=1)
+        Traceback (most recent call last):
+        ...
+        ValueError: constant must be homogeneous of every degree and therefore zero
 
-            sage: L(lambda n: 0)
-            O(x,y)^7
+        sage: L(lambda n: 0)
+        O(x,y)^7
 
-            sage: L(lambda n: n)[3];
-            Traceback (most recent call last):
-            ...
-            ValueError: coefficient 3 at degree 3 is not a homogeneous polynomial
+        sage: L(lambda n: n)[3];
+        Traceback (most recent call last):
+        ...
+        ValueError: coefficient 3 at degree 3 is not a homogeneous polynomial
 
-            sage: L([1, 2, 3]);
-            Traceback (most recent call last):
-            ...
-            ValueError: coefficient 2 at degree 1 is not a homogeneous polynomial
+        sage: L([1, 2, 3]);
+        Traceback (most recent call last):
+        ...
+        ValueError: coefficient 2 at degree 1 is not a homogeneous polynomial
 
-            sage: L(lambda n: n, degree=3);
-            Traceback (most recent call last):
-            ...
-            ValueError: coefficient 1 at degree 1 is not a homogeneous polynomial
+        sage: L(lambda n: n, degree=3);
+        Traceback (most recent call last):
+        ...
+        ValueError: coefficient 1 at degree 1 is not a homogeneous polynomial
 
-        The ``coefficients`` keyword is honored (:issue:`36406`)::
+    The ``coefficients`` keyword is honored (:issue:`36406`)::
 
-            sage: L = LazyPowerSeriesRing(QQ, 'z')
-            sage: L(coefficients=lambda i: i, valuation=2)
-            2*z^2 + 3*z^3 + 4*z^4 + 5*z^5 + 6*z^6 + 7*z^7 + 8*z^8 + O(z^9)
+        sage: L = LazyPowerSeriesRing(QQ, 'z')
+        sage: L(coefficients=lambda i: i, valuation=2)
+        2*z^2 + 3*z^3 + 4*z^4 + 5*z^5 + 6*z^6 + 7*z^7 + 8*z^8 + O(z^9)
     """
     Element = LazyPowerSeries
 
@@ -3747,8 +3747,9 @@ class LazyPowerSeriesRing(LazySeriesRing):
         coefficients: coefficients are converted into the base ring
         otherwise, and there is nothing to check.
 
-        ``constant`` must be zero: a multivariate Taylor series has
-        no constant tail.
+        ``constant`` must be zero for multivariate rings, which have
+        no constant tail; for univariate rings it is the eventual
+        constant of the series (honoured when ``degree`` is given).
 
         When ``degree`` is given, the coefficients form the finite
         initial segment of an exact stream; its representation requires
@@ -4060,94 +4061,94 @@ class LazyCompletionGradedAlgebra(LazySeriesRing):
 
     EXAMPLES::
 
-            sage: m = SymmetricFunctions(GF(2)).m()
-            sage: L = LazySymmetricFunctions(m)
-            sage: L(2)
-            0
-            sage: L(3)
-            m[]
+        sage: m = SymmetricFunctions(GF(2)).m()
+        sage: L = LazySymmetricFunctions(m)
+        sage: L(2)
+        0
+        sage: L(3)
+        m[]
 
-            sage: m = SymmetricFunctions(ZZ).m()
-            sage: L = LazySymmetricFunctions(m)
-            sage: f = L(lambda i: m([i]), valuation=5, degree=10); f
-            m[5] + m[6] + m[7] + m[8] + m[9]
-            sage: f.coefficient(6)
-            m[6]
-            sage: f[20]
-            0
+        sage: m = SymmetricFunctions(ZZ).m()
+        sage: L = LazySymmetricFunctions(m)
+        sage: f = L(lambda i: m([i]), valuation=5, degree=10); f
+        m[5] + m[6] + m[7] + m[8] + m[9]
+        sage: f.coefficient(6)
+        m[6]
+        sage: f[20]
+        0
 
-        Alternatively, ``x`` can be a list of elements of the base ring.
-        Then these elements are read as coefficients of the terms of
-        degrees starting from the ``valuation``::
+    Alternatively, ``x`` can be a list of elements of the base ring.
+    Then these elements are read as coefficients of the terms of
+    degrees starting from the ``valuation``::
 
-            sage: f = L([m[1],m[2],m[3]], valuation=1); f
-            m[1] + m[2] + m[3]
+        sage: f = L([m[1],m[2],m[3]], valuation=1); f
+        m[1] + m[2] + m[3]
 
-        Finally, ``x`` can be a symmetric function::
+    Finally, ``x`` can be a symmetric function::
 
-            sage: m = SymmetricFunctions(ZZ).m()
-            sage: s = SymmetricFunctions(ZZ).s()
-            sage: L = LazySymmetricFunctions(m)
-            sage: L(s.an_element())
-            2*m[] + 2*m[1] + (3*m[1,1]+3*m[2])
+        sage: m = SymmetricFunctions(ZZ).m()
+        sage: s = SymmetricFunctions(ZZ).s()
+        sage: L = LazySymmetricFunctions(m)
+        sage: L(s.an_element())
+        2*m[] + 2*m[1] + (3*m[1,1]+3*m[2])
 
-        ``x`` can also be a lazy symmetric function in another basis.
-        The conversion is lazy: constructing it does not evaluate any
-        coefficient of ``x``, and the coefficients of ``x`` are converted
-        only when the corresponding coefficient is retrieved -- in the
-        example below, the ``2`` is printed by the coefficient function
-        of ``f`` at retrieval time, and nothing is printed by the
-        construction itself::
+    ``x`` can also be a lazy symmetric function in another basis.
+    The conversion is lazy: constructing it does not evaluate any
+    coefficient of ``x``, and the coefficients of ``x`` are converted
+    only when the corresponding coefficient is retrieved -- in the
+    example below, the ``2`` is printed by the coefficient function
+    of ``f`` at retrieval time, and nothing is printed by the
+    construction itself::
 
-            sage: h = SymmetricFunctions(QQ).h()
-            sage: p = SymmetricFunctions(QQ).p()
-            sage: Lh = LazySymmetricFunctions(h)
-            sage: Lp = LazySymmetricFunctions(p)
-            sage: f = Lh(lambda n: (print(n) or h[n]), valuation=1)
-            sage: g = Lp(f)
-            sage: g[2]
-            2
-            1/2*p[1, 1] + 1/2*p[2]
+        sage: h = SymmetricFunctions(QQ).h()
+        sage: p = SymmetricFunctions(QQ).p()
+        sage: Lh = LazySymmetricFunctions(h)
+        sage: Lp = LazySymmetricFunctions(p)
+        sage: f = Lh(lambda n: (print(n) or h[n]), valuation=1)
+        sage: g = Lp(f)
+        sage: g[2]
+        2
+        1/2*p[1, 1] + 1/2*p[2]
 
-        ``coefficients`` may be used to specify a coefficient function,
-        exactly as for the other lazy series rings::
+    ``coefficients`` may be used to specify a coefficient function,
+    exactly as for the other lazy series rings::
 
-            sage: L(coefficients=lambda i: m[i], valuation=1)
-            m[1] + m[2] + m[3] + m[4] + m[5] + m[6] + m[7] + O^8
+        sage: L(coefficients=lambda i: m[i], valuation=1)
+        m[1] + m[2] + m[3] + m[4] + m[5] + m[6] + m[7] + O^8
 
-            sage: L(int(0), coefficients=lambda i: m[i], valuation=1)
-            m[1] + m[2] + m[3] + m[4] + m[5] + m[6] + m[7] + O^8
+        sage: L(int(0), coefficients=lambda i: m[i], valuation=1)
+        m[1] + m[2] + m[3] + m[4] + m[5] + m[6] + m[7] + O^8
 
-            sage: L(m[1], coefficients=lambda i: m[i], valuation=1)
-            Traceback (most recent call last):
-            ...
-            ValueError: coefficients must be None if x is provided
+        sage: L(m[1], coefficients=lambda i: m[i], valuation=1)
+        Traceback (most recent call last):
+        ...
+        ValueError: coefficients must be None if x is provided
 
-        TESTS::
+    TESTS::
 
-            sage: e = SymmetricFunctions(ZZ).e()
-            sage: h = SymmetricFunctions(ZZ).h()
-            sage: L = LazySymmetricFunctions(tensor([h, e]))
-            sage: L(lambda n: 0)
-            O^7
+        sage: e = SymmetricFunctions(ZZ).e()
+        sage: h = SymmetricFunctions(ZZ).h()
+        sage: L = LazySymmetricFunctions(tensor([h, e]))
+        sage: L(lambda n: 0)
+        O^7
 
-            sage: L(lambda n: tensor([h[n], e([])]) + tensor([h([]), e[n]]), degree=3)
-            (2*h[]#e[]) + (h[]#e[1]+h[1]#e[]) + (h[]#e[2]+h[2]#e[])
-            sage: L(lambda n: n)[3];
-            Traceback (most recent call last):
-            ...
-            ValueError: coefficient 3*h[] # e[] should be an element
-            of homogeneous degree 3 but has degree 0
-            sage: L([1, 2, 3]);
-            Traceback (most recent call last):
-            ...
-            ValueError: coefficient 2*h[] # e[] should be an element
-            of homogeneous degree 1 but has degree 0
-            sage: L(lambda n: n, degree=3);
-            Traceback (most recent call last):
-            ...
-            ValueError: coefficient h[] # e[] should be an element
-            of homogeneous degree 1 but has degree 0
+        sage: L(lambda n: tensor([h[n], e([])]) + tensor([h([]), e[n]]), degree=3)
+        (2*h[]#e[]) + (h[]#e[1]+h[1]#e[]) + (h[]#e[2]+h[2]#e[])
+        sage: L(lambda n: n)[3];
+        Traceback (most recent call last):
+        ...
+        ValueError: coefficient 3*h[] # e[] should be an element
+        of homogeneous degree 3 but has degree 0
+        sage: L([1, 2, 3]);
+        Traceback (most recent call last):
+        ...
+        ValueError: coefficient 2*h[] # e[] should be an element
+        of homogeneous degree 1 but has degree 0
+        sage: L(lambda n: n, degree=3);
+        Traceback (most recent call last):
+        ...
+        ValueError: coefficient h[] # e[] should be an element
+        of homogeneous degree 1 but has degree 0
     """
     Element = LazyCompletionGradedAlgebraElement
 
@@ -4888,8 +4889,8 @@ class LazyDirichletSeriesRing(LazySeriesRing):
 
         Alternatively, ``x`` can be a list of elements of the base ring.
         Then these elements are read as coefficients of the terms of
-        degrees starting from the ``valuation``. In this case, ``constant``
-        may be just an element of the base ring instead of a tuple or can be
+        degrees starting from the ``valuation``. In this case,
+        ``constant`` may be an element of the base ring, and may be
         simply omitted if it is zero::
 
             sage: f = L([1,2,3,4], valuation=4)
