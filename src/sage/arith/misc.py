@@ -5377,6 +5377,17 @@ def falling_factorial(x, a):
         sage: falling_factorial(x, 4)
         x^4 - 6*x^3 + 11*x^2 - 6*x
 
+        When the first argument is a concrete integer ``<= -1``, the
+        gamma quotient ``gamma(x+1)/gamma(x-a+1)`` degenerates
+        (``gamma(x+1)`` is a pole).  The expression is kept
+        unevaluated in that case, mirroring :func:`rising_factorial`::
+
+            sage: k = var('k')                                                          # needs sage.symbolic
+            sage: falling_factorial(-3, k)                                             # needs sage.symbolic
+            falling_factorial(-3, k)
+            sage: [falling_factorial(-3, k).subs(k=j) for j in range(4)]                # needs sage.symbolic
+            [1, -3, 12, -60]
+
     TESTS:
 
     Check that :issue:`14858` is fixed::
@@ -5416,6 +5427,21 @@ def falling_factorial(x, a):
          a.is_integer())) and a >= 0:
         return prod(((x - i) for i in range(a)), z=x.parent().one())
     from sage.functions.gamma import gamma
+    # With x a concrete integer <= -1, gamma(x+1) is a pole and the
+    # quotient below degenerates (falling_factorial(-3, k) raised
+    # ValueError "quotient of number < oo by number < oo" although the
+    # product -3*(-4)*...*(-3-k+2) is well defined).  Keep the function
+    # unevaluated in that case whenever a is an integer or symbolic,
+    # mirroring rising_factorial above.
+    if ((isinstance(x, Integer) and x <= -1)
+            or (isinstance(x, Expression) and x.is_integer()
+                and not x.is_symbol() and bool(x <= -1))):
+        if ((isinstance(a, Expression)
+             and (a.is_integer() or not a.is_numeric()))
+                or (not isinstance(a, Expression)
+                    and isinstance(a, (int, Integer)))):
+            from sage.functions.other import falling_factorial as ff_symbolic
+            return ff_symbolic(x, a, hold=True)
     return gamma(x + 1) / gamma(x - a + 1)
 
 
@@ -5467,6 +5493,21 @@ def rising_factorial(x, a):
         sage: rising_factorial(x, 4)
         x^4 + 6*x^3 + 11*x^2 + 6*x
 
+        When the first argument is a concrete nonpositive integer, the
+        gamma quotient ``gamma(x+a)/gamma(x)`` degenerates (``gamma(x)``
+        is a pole) and would collapse to a wrong literal ``0`` for
+        integer values of the second argument, although the defining
+        product is not identically zero.  The expression is kept
+        unevaluated in that case::
+
+            sage: k = var('k')                                                          # needs sage.symbolic
+            sage: rising_factorial(-2, k)                                               # needs sage.symbolic
+            rising_factorial(-2, k)
+            sage: [rising_factorial(-2, k).subs(k=j) for j in range(4)]                  # needs sage.symbolic
+            [1, -2, 2, 0]
+            sage: rising_factorial(-2, 1/2)      # non-integer second argument: 0
+            0
+
     TESTS:
 
     Check that :issue:`14858` is fixed::
@@ -5508,6 +5549,23 @@ def rising_factorial(x, a):
          a.is_integer())) and a >= 0:
         return prod(((x + i) for i in range(a)), z=x.parent().one())
     from sage.functions.gamma import gamma
+    # With x a concrete nonpositive integer, gamma(x) is a pole and the
+    # quotient below collapses to a wrong literal 0 whenever the second
+    # argument takes integer values (the product x*(x+1)*...*(x+a-1) is
+    # not identically zero; e.g. rising_factorial(-2, k) has values
+    # 1, -2, 2, 0, 0, ...).  Keep the function unevaluated in that case,
+    # as binomial(-3, k) is kept, whenever a is an integer or symbolic;
+    # for concrete non-integer a the gamma quotient is the documented
+    # definition and evaluates to 0.
+    if ((isinstance(x, Integer) and x <= 0)
+            or (isinstance(x, Expression) and x.is_integer()
+                and not x.is_symbol() and bool(x <= 0))):
+        if ((isinstance(a, Expression)
+             and (a.is_integer() or not a.is_numeric()))
+                or (not isinstance(a, Expression)
+                    and isinstance(a, (int, Integer)))):
+            from sage.functions.other import rising_factorial as rf_symbolic
+            return rf_symbolic(x, a, hold=True)
     return gamma(x + a) / gamma(x)
 
 

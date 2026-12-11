@@ -149,11 +149,6 @@ static ex rising_factorial_evalf(const ex & x, const ex & y, PyObject* parent)
 	return rising_factorial(x, y).hold();
 }
 
-static ex rising_factorial_eval(const ex & x, const ex &y)
-{
-	return rising_factorial(x, y).hold();
-}
-
 static void rising_factorial_print_latex(const ex & x, const ex & y,
 		const print_context & c)
 {
@@ -165,8 +160,10 @@ static void rising_factorial_print_latex(const ex & x, const ex & y,
 }
 
 
-REGISTER_FUNCTION(rising_factorial, eval_func(rising_factorial_eval).
-                            evalf_func(rising_factorial_evalf).
+// No eval_func here: an unconditional-hold C++ eval would permanently
+// shadow the Python _eval_ hook that Sage registers on this function
+// (function::eval prefers pynac_eval_f); evaluation stays with Sage.
+REGISTER_FUNCTION(rising_factorial, evalf_func(rising_factorial_evalf).
                             print_func<print_latex>(rising_factorial_print_latex));
 
 //////////
@@ -174,11 +171,6 @@ REGISTER_FUNCTION(rising_factorial, eval_func(rising_factorial_eval).
 //////////
 
 static ex falling_factorial_evalf(const ex & x, const ex & y, PyObject* parent)
-{
-	return falling_factorial(x, y).hold();
-}
-
-static ex falling_factorial_eval(const ex & x, const ex &y)
 {
 	return falling_factorial(x, y).hold();
 }
@@ -193,8 +185,8 @@ static void falling_factorial_print_latex(const ex & x, const ex & y,
 }
 
 
-REGISTER_FUNCTION(falling_factorial, eval_func(falling_factorial_eval).
-                            evalf_func(falling_factorial_evalf).
+// No eval_func here, as for rising_factorial above.
+REGISTER_FUNCTION(falling_factorial, evalf_func(falling_factorial_evalf).
                             print_func<print_latex>(falling_factorial_print_latex));
 
 } // namespace GiNaC

@@ -35,6 +35,7 @@ from sage.functions.trig import arctan2
 from sage.misc.functional import sqrt
 from sage.rings.integer import Integer
 from sage.rings.integer_ring import ZZ
+from sage.rings.rational_field import QQ
 from sage.symbolic.function import BuiltinFunction, GinacFunction
 from sage.symbolic.symbols import register_symbol, symbol_table
 
@@ -1806,6 +1807,168 @@ class Function_binomial(GinacFunction):
 
 
 binomial = Function_binomial()
+
+
+class Function_rising_factorial(GinacFunction):
+    r"""
+    The rising factorial (Pochhammer symbol) as a symbolic function.
+
+    This wrapper registers a Python evaluation hook for the pynac
+    function ``rising_factorial`` so that held atoms evaluate under
+    substitution; numeric evaluation is
+    :func:`sage.arith.misc.rising_factorial`.
+
+    Atoms reach the symbolic ring mainly through that function, which
+    keeps the expression unevaluated when the first argument is a
+    concrete nonpositive integer (there ``gamma(x)`` is a pole and the
+    gamma quotient would collapse to a wrong literal ``0``).
+
+    EXAMPLES::
+
+        sage: k = var('k')                                                          # needs sage.symbolic
+        sage: rising_factorial(-2, k)                                               # needs sage.symbolic
+        rising_factorial(-2, k)
+        sage: [rising_factorial(-2, k).subs(k=j) for j in range(5)]                 # needs sage.symbolic
+        [1, -2, 2, 0, 0]
+    """
+
+    def __init__(self):
+        r"""
+        TESTS::
+
+            sage: k = var('k')                                                      # needs sage.symbolic
+            sage: rising_factorial(-2, k)  # indirect doctest                      # needs sage.symbolic
+            rising_factorial(-2, k)
+        """
+        GinacFunction.__init__(self, "rising_factorial", nargs=2)
+
+    def _eval_(self, x, a):
+        r"""
+        Evaluate a ``rising_factorial`` atom with exact concrete
+        arguments through the defining product; everything else stays
+        unevaluated.
+
+        EXAMPLES::
+
+            sage: k = var('k')                                                      # needs sage.symbolic
+            sage: rising_factorial(-2, k).subs(k=2)                                 # needs sage.symbolic
+            2
+            sage: rising_factorial(-2, k).subs(k=4)                                 # needs sage.symbolic
+            0
+            sage: rising_factorial(-2, k).subs(k=0)                                 # needs sage.symbolic
+            1
+            sage: rising_factorial(-2, k).subs(k=3/2)                               # needs sage.symbolic
+            rising_factorial(-2, 3/2)
+        """
+        if a in ZZ:
+            a = ZZ(a)
+        else:
+            return None
+        if a < 0 or x not in QQ:
+            return None
+        x = QQ(x)
+        if a == 0:
+            return ZZ(1)
+        from sage.misc.misc_c import prod
+        return prod(x + i for i in range(a))
+
+    def _evalf_(self, x, a, **kwds):
+        r"""
+        EXAMPLES::
+
+            sage: k = var('k')                                                      # needs sage.symbolic
+            sage: rising_factorial(-2, k).subs(k=3/2).n()                           # needs sage.symbolic
+            0
+        """
+        from sage.functions.gamma import gamma
+        if x in ZZ and x <= 0:
+            # gamma(x) is a pole: the quotient is 0 for non-integer a
+            # (gamma(x+a) is finite), and indeterminate if x+a is a
+            # pole as well (a a nonpositive integer)
+            if a in ZZ and a <= 0:
+                return float('nan')
+            return 0
+        return gamma(x + a) / gamma(x)
+
+
+rising_factorial = Function_rising_factorial()
+
+
+class Function_falling_factorial(GinacFunction):
+    r"""
+    The falling factorial as a symbolic function.
+
+    This wrapper registers a Python evaluation hook for the pynac
+    function ``falling_factorial``; numeric evaluation is
+    :func:`sage.arith.misc.falling_factorial`.
+
+    Atoms reach the symbolic ring mainly through that function, which
+    keeps the expression unevaluated when the first argument is a
+    concrete integer `\leq -1` (there ``gamma(x+1)`` is a pole and the
+    gamma quotient degenerates).
+
+    EXAMPLES::
+
+        sage: k = var('k')                                                          # needs sage.symbolic
+        sage: falling_factorial(-3, k)                                               # needs sage.symbolic
+        falling_factorial(-3, k)
+        sage: [falling_factorial(-3, k).subs(k=j) for j in range(5)]                 # needs sage.symbolic
+        [1, -3, 12, -60, 360]
+    """
+
+    def __init__(self):
+        r"""
+        TESTS::
+
+            sage: k = var('k')                                                      # needs sage.symbolic
+            sage: falling_factorial(-3, k)  # indirect doctest                      # needs sage.symbolic
+            falling_factorial(-3, k)
+        """
+        GinacFunction.__init__(self, "falling_factorial", nargs=2)
+
+    def _eval_(self, x, a):
+        r"""
+        Evaluate a ``falling_factorial`` atom with exact concrete
+        arguments through the defining product; everything else stays
+        unevaluated.
+
+        EXAMPLES::
+
+            sage: k = var('k')                                                      # needs sage.symbolic
+            sage: falling_factorial(-3, k).subs(k=2)                                 # needs sage.symbolic
+            12
+            sage: falling_factorial(-3, k).subs(k=1)                                 # needs sage.symbolic
+            -3
+        """
+        if a in ZZ:
+            a = ZZ(a)
+        else:
+            return None
+        if a < 0 or x not in QQ:
+            return None
+        x = QQ(x)
+        if a == 0:
+            return ZZ(1)
+        from sage.misc.misc_c import prod
+        return prod(x - i for i in range(a))
+
+    def _evalf_(self, x, a, **kwds):
+        r"""
+        EXAMPLES::
+
+            sage: k = var('k')                                                      # needs sage.symbolic
+            sage: falling_factorial(-3, k).subs(k=3/2).n()                          # needs sage.symbolic
+            NaN
+        """
+        from sage.functions.gamma import gamma
+        if x in ZZ and x <= -1:
+            # gamma(x+1) is a pole: undefined for non-integer a
+            # (an unsigned infinity over a finite value)
+            return float('nan')
+        return gamma(x + 1) / gamma(x - a + 1)
+
+
+falling_factorial = Function_falling_factorial()
 
 
 class Function_sum(BuiltinFunction):

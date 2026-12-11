@@ -77,7 +77,7 @@ static ex binomial_to_gamma(const function& f)
                 if (anum.is_integer()
                     and anum.info(info_flags::negative))
                         return pow(_ex_1, k) * 
-                                (gamma(k - a) / (gamma(k+1) * (anum-*_num1_p).factorial()));
+                                (gamma(k - a) / (gamma(k+1) * (-anum-*_num1_p).factorial()));
         }
         ex t = (k - a).expand();
         if (is_exactly_a<numeric>(t)
