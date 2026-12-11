@@ -106,7 +106,7 @@ import operator
 from collections import Counter
 
 from sage.arith.functions import lcm
-from sage.arith.misc import divisors, factor, inverse_mod
+from sage.arith.misc import divisors, factor
 from sage.calculus.calculus import symbolic_sum
 from sage.functions.gamma import gamma
 from sage.functions.log import exp
@@ -1977,36 +1977,33 @@ def hypergeometric_sum(f, var, a, b):
             ....:           - sum(f.subs({x: 1/8, k: m}).n(50) for m in range(30))) < 1e-12)
             True
 
-        Sums to negative infinity negate the summation variable::
+        Sums to negative infinity are empty, as in Sage's symbolic sums::
 
-            sage: hypergeometric_sum(2^k, k, -2, -oo).simplify_hypergeometric()
-            1/2
+            sage: hypergeometric_sum(2^k, k, -2, -oo)
+            0
 
         Leading zeroes of the term may hide poles of the gamma function::
 
             sage: hypergeometric_sum(1/gamma(k - 2), k, 0, oo).simplify_hypergeometric()
             e
 
-        A term which vanishes on the whole summation lattice sums to
-        zero.  The vanishing may be caused by a factor whose term ratio is
-        not rational in the summation variable, as long as a factor
-        ``1/gamma(A*k + B)`` with ``A`` a negative integer and ``B`` a
-        nonpositive integer forces every term to zero; the term is then
-        verified at the poles of the remaining factors and at the first
-        few lattice points, and other factors are assumed to be defined
-        generically beyond those, as everywhere else in this module::
+        A term whose values vanish on the whole summation lattice sums
+        to zero, provided its term ratio is rational::
 
             sage: hypergeometric_sum(1/gamma(-k), k, 0, oo)
             0
             sage: hypergeometric_sum(sin(pi*k), k, 0, oo)
             0
-            sage: hypergeometric_sum(sin(k)/gamma(-k), k, 0, oo)
-            0
+            sage: try:
+            ....:     hypergeometric_sum(sin(k)/gamma(-k), k, 0, oo)
+            ....: except ValueError as err:
+            ....:     print('ValueError: %s' % err)
+            ValueError: the term sin(k)/gamma(-k) is not hypergeometric in k
             sage: try:
             ....:     hypergeometric_sum(1/((k - 2)*gamma(-k)), k, 0, oo)
             ....: except ValueError as err:
             ....:     print('ValueError: %s' % err)
-            ValueError: the term 1/((k - 2)*gamma(-k)) is not defined in the range
+            ValueError: the term cannot be evaluated at the lower bound 0
 
         Terms whose term ratio does not factor into linear factors are
         rejected::
@@ -2067,7 +2064,9 @@ def hypergeometric_sum(f, var, a, b):
     except (TypeError, ValueError):
         raise ValueError("the lower bound %s is not rational" % a) from None
     if b == minus_infinity:
-        return hypergeometric_sum(f.subs({var: -var}), var, -aq, infinity)
+        # the empty range, as in Sage's symbolic sums:
+        # sum(2^k, k, -2, -oo) is 0
+        return SR(0)
     if not b == infinity:
         # note that the comparison with a symbolic bound must not evaluate
         # to a relational
@@ -2077,92 +2076,6 @@ def hypergeometric_sum(f, var, a, b):
     g = f.subs({var: aq + j})
     if g.is_trivial_zero():
         return SR(0)
-
-    # a factor gamma(A*j + B)^(-1), where A is a negative integer and B a
-    # nonpositive integer, vanishes on the whole summation lattice, so that
-    # every term of the sum is zero, unless another factor has a pole on
-    # the lattice, where the vanishing becomes indeterminate.  The poles of
-    # gamma factors with positive slope, and the zeros of polynomial
-    # factors, are at computable lattice positions, and the term is
-    # checked there, as well as at the first few lattice points; beyond
-    # those, other factors are assumed to be defined generically, as
-    # everywhere else in this module.  Recognizing this before validating
-    # the term ratio is necessary, because the ratio of such a term need
-    # not be rational in the summation variable
-    annihilates = undecidable = False
-    positions = [range(8)]
-    gt = g.to_gamma()
-    for base, e in _mult_split(gt):
-        if base.operator() == GAMMA_OP:
-            lin = _linear_symbolic(base.operands()[0], j)
-            if lin is None:
-                # a nonlinear argument: its poles cannot be tracked
-                if e > 0:
-                    undecidable = True
-                continue
-            try:
-                A, B = QQ(lin[0]), QQ(lin[1])
-            except (TypeError, ValueError, ArithmeticError):
-                # symbolic slope or constant term: defined generically
-                continue
-            if e < 0:
-                if A in ZZ and A <= -1 and B in ZZ and B <= 0:
-                    annihilates = True
-            elif A > 0:
-                # the argument A*j + B of a gamma factor with positive
-                # exponent is an integer at the lattice points j congruent
-                # to j0 modulo q, where A = p/q in lowest terms, provided
-                # that the denominator of B divides q, and it is nonpositive
-                # for j <= -B/A; these are exactly its poles on the lattice
-                p_, q_ = A.numerator(), A.denominator()
-                s, t = B.numerator(), B.denominator()
-                if q_ % t == 0:
-                    j0 = (-s * (q_ // t) * inverse_mod(p_, q_)) % q_
-                    last = (-B/A).floor()
-                    if j0 <= last:
-                        positions.append(range(j0, last + 1, q_))
-            elif A < 0 and A.denominator() % B.denominator() == 0:
-                # a negative slope has poles without a bound above, provided
-                # that its argument is an integer somewhere on the lattice
-                undecidable = True
-        elif e < 0 and base.is_polynomial(j):
-            try:
-                zeros = [(ZZ(r), m) for r, m in
-                         PolynomialRing(QQ, str(j))(base).roots()
-                         if r in ZZ and r >= 0]
-            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-                # nonrational coefficients: still find the root of a
-                # linear factor exactly
-                zeros = []
-                lin = _linear_symbolic(base, j)
-                if lin is not None and not lin[0].is_trivial_zero():
-                    root = -lin[1]/lin[0]
-                    if root in ZZ and root >= 0:
-                        zeros.append((ZZ(root), 1))
-            positions.extend(range(r, r + 1) for r, m in zeros)
-    if annihilates and not undecidable:
-        # the annihilating factor forces every term to zero; a failure of
-        # the evaluation, or a nonfinite value, at one of the checked
-        # positions marks a pole of the remaining factors
-        try:
-            for rng in positions:
-                for pos in rng:
-                    t = gt.subs({j: pos})
-                    if t.is_infinity() or not (t - t).is_trivial_zero():
-                        raise ValueError("the term %s is not defined in the "
-                                         "range" % f)
-                    if not t.is_trivial_zero():
-                        # contradicts the annihilating factor: fall back to
-                        # the term ratio
-                        undecidable = True
-                        break
-                if undecidable:
-                    break
-        except (ValueError, ArithmeticError, TypeError, RuntimeError) as exc:
-            raise ValueError("the term %s is not defined in the "
-                             "range" % f) from exc
-        if not undecidable:
-            return SR(0)
 
     # the term is hypergeometric iff its term ratio, reduced by the
     # recurrence of the gamma function, factors into linear polynomials;
