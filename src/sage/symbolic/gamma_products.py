@@ -110,7 +110,8 @@ from sage.arith.misc import divisors, factor
 from sage.calculus.calculus import symbolic_sum
 from sage.functions.gamma import gamma
 from sage.functions.log import exp
-from sage.functions.other import binomial, factorial, symbolic_product
+from sage.functions.other import (binomial, factorial, falling_factorial,
+                                 rising_factorial, symbolic_product)
 from sage.misc.misc_c import prod
 from sage.rings.integer import Integer
 from sage.rings.infinity import infinity, minus_infinity
@@ -119,7 +120,7 @@ from sage.rings.polynomial.polynomial_ring_constructor import PolynomialRing
 from sage.rings.rational_field import QQ
 from sage.symbolic.constants import pi
 from sage.symbolic.expression import Expression
-from sage.symbolic.operators import mul_vararg
+from sage.symbolic.operators import add_vararg, mul_vararg
 from sage.symbolic.ring import SR
 
 # operators of the symbolic factorial and gamma functions; obtained from
@@ -129,6 +130,262 @@ FAC_OP = factorial(_t).operator()
 GAMMA_OP = gamma(_t).operator()
 EXP_OP = exp(_t).operator()
 E_CONST = exp(Integer(1))
+
+# further probe operators; the Pochhammer probes use degenerate first
+# arguments, since generic ones convert to gamma quotients
+_t2 = SR.var('_gamma_products_probe_2')
+BINOM_OP = binomial(_t, _t2).operator()
+RISE_OP = rising_factorial(Integer(-2), _t).operator()
+FALL_OP = falling_factorial(Integer(-3), _t).operator()
+
+# -----------------------------------------------------------------------
+# stage 0: the admissibility pre-pass of hypergeometric_sum
+# -----------------------------------------------------------------------
+
+_UNSUPPORTED = "the term %s contains an unsupported constant: %s"
+
+
+def _const_ok(c, nonzero):
+    r"""
+    Return ``None`` if the constant ``c`` is admissible, else ``c``.
+
+    Admissible are the rationals (nonzero ones if ``nonzero``), the
+    symbols, and ``gamma(a)`` and ``1/gamma(a)`` at a symbol ``a``,
+    which are finite, the first two groups nonzero, counting symbolic
+    parameters as generic.  Every other constant is returned: whether
+    it is zero, infinite, or a disguised rational is undecidable by
+    exact rational arithmetic.
+
+    EXAMPLES::
+
+        sage: from sage.symbolic.gamma_products import _const_ok
+        sage: k = var('k')
+        sage: _const_ok(2, True), _const_ok(0, True), _const_ok(k, True)
+        (None, 0, None)
+        sage: _const_ok(gamma(k), True), _const_ok(pi, False)
+        (None, pi)
+    """
+    if c in QQ:
+        return None if not nonzero or QQ(c) != 0 else c
+    if c.is_symbol():
+        return None
+    arg = (c.operands() if c.operator() == GAMMA_OP else
+           c.operands()[0].operands() if c.operator() == operator.pow
+           and c.operands()[1] == -1 and c.operands()[0].operator() == GAMMA_OP
+           else [])
+    return None if arg and arg[0].is_symbol() else c
+
+
+def _lattice_hit(A, B, rel, jmin=0):
+    r"""
+    Return whether ``A*j + B`` is an integral number below zero for some
+    lattice position ``j >= jmin``.
+
+    ``rel`` is ``'le'`` (at most zero) or ``'lt'`` (below zero).
+
+    EXAMPLES::
+
+        sage: from sage.symbolic.gamma_products import _lattice_hit
+        sage: _lattice_hit(1, 0, 'lt'), _lattice_hit(-1, 4, 'le', 1)
+        (False, True)
+        sage: _lattice_hit(1/2, 1/2, 'le', 1), _lattice_hit(2, -1, 'le')
+        (False, True)
+    """
+    A, B = QQ(A), QQ(B)
+    if A == 0:
+        return B in ZZ and (B < 0 if rel == 'lt' else B <= 0)
+    p, q = A.numerator(), A.denominator()
+    if q*B not in ZZ:
+        return False               # A*j + B is never integral
+    if A < 0:
+        return True                # the argument decreases without bound
+    last = (-B/A).floor() if rel == 'le' else (-B/A).ceil() - 1
+    j0 = ZZ((-q*B*p.inverse_mod(q)) % q)
+    return last >= jmin and jmin + ((j0 - jmin) % q) <= last
+
+
+def _guard_factor(base, e, j, f, var, a):
+    r"""
+    Check the factor ``base**e`` of the written summand; return
+    ``(certified, zero)``: whether the factor is defined and finite at
+    every position of the summation lattice, and whether it vanishes at
+    every position, as a power of zero (``'power'``) or as a reciprocal
+    gamma function at a pole (``'lattice'``), else ``None``.  A
+    :exc:`ValueError` is raised if the factor is undefined or of an
+    unsupported form.
+
+    EXAMPLES::
+
+        sage: from sage.symbolic.gamma_products import _guard_factor
+        sage: k, j = var('k j')
+        sage: _guard_factor(gamma(-j), -1, j, 1/gamma(-k), k, 0)
+        (True, 'lattice')
+        sage: _guard_factor(j - 1, -1, j, 1/(k - 1), k, 0)
+        Traceback (most recent call last):
+        ...
+        ValueError: the term 1/(k - 1) is not defined in the range
+    """
+    if j not in base.variables():          # a constant factor
+        bad = _const_ok(base, e < 0)
+        if bad is not None:
+            raise ValueError(_UNSUPPORTED % (f, bad))
+        return True, None
+    op = base.operator()
+    if op == EXP_OP:
+        return True, None                  # exp is entire and never vanishes
+    if op == operator.pow:
+        c, expo = base.operands()
+        if j in c.variables():
+            return False, None             # a base depending on j
+        if (lin := _linear_symbolic(expo, j)) is None:
+            return False, None             # a complicated exponent
+        if c.is_trivial_zero():            # the zero base
+            if lin[0] not in QQ or lin[1] not in QQ:
+                raise ValueError("the exponent of the zero base in the"
+                                 " term %s is not rational" % f)
+            A, B = e*QQ(lin[0]), e*QQ(lin[1])
+            if B < 0 or A < 0:
+                raise ValueError("the term %s is not defined %s" % (f,
+                    "at the lower bound %s" % a if B < 0 else "in the range"))
+            return True, ('power' if B > 0 else None)
+        bad = _const_ok(c, True)
+        if bad is not None:
+            raise ValueError(_UNSUPPORTED % (f, bad))
+        return True, None
+    if op in (GAMMA_OP, FAC_OP):
+        if (lin := _linear_symbolic(base.operands()[0], j)) is None:
+            return False, None             # a non-affine argument
+        A, B = lin
+        if A.variables() or B.variables():
+            return True, None              # a symbolic slope or shift is generic
+        if A not in QQ or B not in QQ:
+            raise ValueError(_UNSUPPORTED % (f, A if A not in QQ else B))
+        A, B = QQ(A), QQ(B)
+        if op == GAMMA_OP and e < 0:
+            # 1/gamma is entire: it vanishes at nonpositive integers
+            return True, ('lattice' if A in ZZ and A <= -1 and B in ZZ
+                          and B <= 0 else None)
+        if B in ZZ and (B <= 0 if op == GAMMA_OP else B < 0):
+            raise ValueError("the term %s is not defined at the lower"
+                             " bound %s" % (f, a))
+        if _lattice_hit(A, B, 'le' if op == GAMMA_OP else 'lt', 1):
+            raise ValueError("the term %s is not defined in the range" % f)
+        return True, None
+    if op in (BINOM_OP, RISE_OP, FALL_OP):
+        (u, v), bop = base.operands(), base.operator()
+        if bop != BINOM_OP:
+            # only degenerate first arguments survive construction;
+            # the negation identity rewrites them
+            raise ValueError("the term %s is not supported: rewrite the"
+                             " Pochhammer symbol %s by the negation"
+                             " identity" % (f, base.subs({j: var})))
+        if any(s != j for s in u.variables() + v.variables()):
+            return True, None              # a symbolic argument is generic
+        lin_u, lin_v = _linear_symbolic(u, j), _linear_symbolic(v, j)
+        try:
+            (Au, Bu), (Av, Bv) = [(QQ(c[0]), QQ(c[1]))
+                                  for c in (lin_u, lin_v)]
+        except (TypeError, ValueError):
+            Au = None
+        if e < 0:
+            raise ValueError("the term %s is not supported: an inverted"
+                             " binomial with non-symbolic arguments" % f)
+        # the arguments must be rational-linear and integer-evaluable,
+        # and the upper one must not depend on the summation variable
+        if Au is None or Au != 0 or not ((Av in ZZ and Bv in ZZ) or
+                                         (Au - Av in ZZ and Bu - Bv in ZZ)):
+            raise ValueError("the term %s is not supported: %s is not of"
+                             " a supported form" % (f, base.subs({j: var})))
+        if Bu in ZZ and Bu < 0 and _lattice_hit(Av, Bv, 'lt'):
+            # the negation convention: the written atom is zero where
+            # the lower argument is a negative integer, the gamma image
+            # is not
+            raise ValueError("the term %s is not supported: %s has a"
+                             " negative lower argument on the summation"
+                             " lattice" % (f, base.subs({j: var})))
+        return True, None
+    if base.is_polynomial(j):
+        if (lin := _linear_symbolic(base, j)) is None:
+            if e < 0:                      # no polynomial root analysis
+                raise ValueError("the term %s is not supported: the zeros"
+                                 " of the factor %s cannot be decided"
+                                 % (f, base.subs({j: var})))
+            return True, None              # a polynomial is defined everywhere
+        A, B = lin
+        if A.variables() or B.variables():
+            return True, None              # symbolic coefficients are generic
+        if A not in QQ or B not in QQ:
+            raise ValueError(_UNSUPPORTED % (f, A if A not in QQ else B))
+        if e < 0:
+            z = -QQ(B)/QQ(A)
+            if z in ZZ and z >= 0:
+                raise ValueError("the term %s is not defined %s"
+                                 % (f, "at the lower bound %s" % a
+                                    if z == 0 else "in the range"))
+        return True, None
+    return False, None                     # an uncertified factor
+
+
+def _guard_summand(g, j, f, var, a):
+    r"""
+    Certify the written summand ``g`` before any conversion to gamma
+    functions, which is not value-preserving for all written terms;
+    return ``(zero, whole)``: whether a vanishing power of zero makes
+    every term of the sum zero, and whether every factor is certified
+    with one of them vanishing on the whole lattice.  A
+    :exc:`ValueError` is raised for sums, inexact or unsupported
+    constants, and undefined or unsupported factors.
+
+    EXAMPLES::
+
+        sage: from sage.symbolic.gamma_products import _guard_summand
+        sage: k, j = var('k j')
+        sage: _guard_summand(1/gamma(-j), j, 1/gamma(-k), k, 0)
+        (False, True)
+        sage: _guard_summand(0^(j+1), j, 0^(k+1), k, 0)
+        (True, False)
+        sage: _guard_summand(sin(j)*0^(j+1), j, sin(k)*0^(k+1), k, 0)
+        Traceback (most recent call last):
+        ...
+        ValueError: the term 0^(k + 1)*sin(k) is not supported: the factor sin(k) is not certified next to a vanishing power of zero
+    """
+    if g.operator() in (add_vararg, operator.add):
+        # the conversion descends sums, where it is not value-preserving
+        raise ValueError("the term %s is not supported: it is a sum of"
+                         " terms" % f)
+    stack = [g]                            # reject inexact atoms first
+    while stack:
+        e = stack.pop()
+        op = e.operator()
+        if op is None:
+            if e.is_numeric():
+                try:
+                    po = e.pyobject()
+                    if isinstance(po, (float, complex)) \
+                            or not po.parent().is_exact():
+                        raise ValueError("the term %s contains an inexact"
+                                         " constant: %s" % (f, e))
+                except (TypeError, AttributeError):
+                    pass
+        elif op == operator.pow and e.operands()[0].is_trivial_zero():
+            stack.extend(e.operands()[1:])  # the zero base is exact zero
+        else:
+            stack.extend(e.operands())
+    certified, zero, whole, bad = True, False, False, None
+    for base, e in _mult_split(g):
+        cert, z = _guard_factor(base, e, j, f, var, a)
+        certified &= cert
+        zero |= z == 'power'
+        whole |= z == 'lattice'
+        bad = base if not cert else bad
+    if zero and bad is not None:
+        # an uncertified factor next to a vanishing power of zero
+        # would make the machinery divide zero by zero
+        raise ValueError("the term %s is not supported: the factor %s is"
+                         " not certified next to a vanishing power of"
+                         " zero" % (f, bad.subs({j: var})))
+    return zero, whole and certified
+
 
 # -----------------------------------------------------------------------
 # stage 1: rewrite to gammas and reduce the term ratio to linear factors
@@ -1971,7 +2228,7 @@ def hypergeometric_sum(f, var, a, b):
 
         The term ratio is verified numerically against direct summation::
 
-            sage: f = binomial(2*k, k)^2*x^k/factorial(4*k)
+            sage: f = factorial(2*k)^2*x^k/(factorial(k)^4*factorial(4*k))
             sage: r = hypergeometric_sum(f, k, 0, oo)
             sage: bool(abs(r.subs(x=1/8).n(50)
             ....:           - sum(f.subs({x: 1/8, k: m}).n(50) for m in range(30))) < 1e-12)
@@ -2003,7 +2260,7 @@ def hypergeometric_sum(f, var, a, b):
             ....:     hypergeometric_sum(1/((k - 2)*gamma(-k)), k, 0, oo)
             ....: except ValueError as err:
             ....:     print('ValueError: %s' % err)
-            ValueError: the term cannot be evaluated at the lower bound 0
+            ValueError: the term 1/((k - 2)*gamma(-k)) is not defined in the range
 
         Terms whose term ratio does not factor into linear factors are
         rejected::
@@ -2031,7 +2288,7 @@ def hypergeometric_sum(f, var, a, b):
             sage: hypergeometric_sum(gamma(-k - 2)/gamma(-k - 3), k, 0, oo)
             Traceback (most recent call last):
             ...
-            ValueError: the term cannot be evaluated at the lower bound 0
+            ValueError: the term gamma(-k - 2)/gamma(-k - 3) is not defined at the lower bound 0
 
         A term may be defined everywhere, but still fail to be
         hypergeometric, because its term ratio has a pole inside the range;
@@ -2044,6 +2301,56 @@ def hypergeometric_sum(f, var, a, b):
             ValueError: the term (k - 3)*x^k/factorial(k) is not hypergeometric in k
             sage: hypergeometric_sum((k - 4)/gamma(3 - k), k, 0, oo).simplify_hypergeometric()
             -7
+
+        The written term is certified by an admissibility pre-pass before
+        its conversion to gamma functions, which is not value-preserving
+        for all terms: a factor undefined at a position of the lattice
+        rejects even when the conversion cancels its pole against a zero
+        of a gamma factor, as does a factorial which leaves its domain,
+        and a power of zero which vanishes at every position sums to
+        zero only if the remaining factors are certified, since zero
+        times an undefined factor is undefined::
+
+            sage: hypergeometric_sum(gamma((k+1)/2)/((k-1)*gamma((k-1)/2)), k, 0, oo)
+            Traceback (most recent call last):
+            ...
+            ValueError: the term gamma(1/2*k + 1/2)/((k - 1)*gamma(1/2*k - 1/2)) is not defined in the range
+            sage: hypergeometric_sum(0^(k+1), k, 0, oo)
+            0
+
+        A reciprocal gamma factor vanishing on the whole lattice
+        certifies a zero sum only after the term ratio has validated::
+
+            sage: hypergeometric_sum((k-10^12)/gamma(-k), k, 0, oo)
+            0
+            sage: hypergeometric_sum(sin(pi*k+pi/3)/gamma(-k), k, 0, oo)
+            Traceback (most recent call last):
+            ...
+            ValueError: the term sin(1/3*pi + pi*k)/gamma(-k) is not hypergeometric in k
+
+        Sums of terms reject, since the conversion descends them, and so
+        do inexact constants and constants whose value cannot be decided
+        by exact rational arithmetic::
+
+            sage: hypergeometric_sum(binomial(-3, k) + x^k, k, 0, oo)
+            Traceback (most recent call last):
+            ...
+            ValueError: the term x^k + binomial(-3, k) is not supported: it is a sum of terms
+            sage: hypergeometric_sum(1/(k + sin(2*atan(1/2)) - 4/5), k, 0, oo)
+            Traceback (most recent call last):
+            ...
+            ValueError: the term 5/(5*k + 5*sin(2*arctan(1/2)) - 4) contains an unsupported constant: 5*sin(2*arctan(1/2)) - 4
+
+        Binomials are converted only in their established forms: the
+        negation convention ``binomial(-3, k)``, and arguments not
+        depending on the summation variable::
+
+            sage: hypergeometric_sum(binomial(-3, k)*x^k, k, 0, oo)
+            hypergeometric((3,), (), -x)
+            sage: hypergeometric_sum(binomial(2*k-1, k)*x^k, k, 0, oo)
+            Traceback (most recent call last):
+            ...
+            ValueError: the term x^k*binomial(2*k - 1, k) is not supported: binomial(2*k - 1, k) is not of a supported form
 
         The bounds must have the required form::
 
@@ -2077,14 +2384,28 @@ def hypergeometric_sum(f, var, a, b):
     if g.is_trivial_zero():
         return SR(0)
 
+    # the admissibility pre-pass: certify the written term before the
+    # conversion to gamma functions, which is not value-preserving
+    zero, whole = _guard_summand(g, j, f, var, a)
+    if zero:
+        # a vanishing power of zero: no term ratio exists
+        return SR(0)
+
     # the term is hypergeometric iff its term ratio, reduced by the
     # recurrence of the gamma function, factors into linear polynomials;
     # compute the ratio before skipping leading zeros, since its poles at
     # nonnegative integers are the only positions at which a vanishing
     # term can be followed by a nonzero one, and therefore bound the number
     # of leading zeros
-    h0, _ = _split_envelope(g.to_gamma(), j)
-    Rf0 = (h0.subs({j: j + 1}) / h0).gamma_normalize().factor()
+    try:
+        h0, _ = _split_envelope(g.to_gamma(), j)
+        Rf0 = (h0.subs({j: j + 1}) / h0).gamma_normalize().factor()
+    except ZeroDivisionError:
+        raise ValueError("the term cannot be evaluated at the lower "
+                         "bound %s" % a) from None
+    except Exception:
+        # the structural close: the conversion or the ratio failed
+        raise ValueError("the term %s is not defined in the range" % f) from None
     bound = 0
     for ex, side in ((Rf0.numerator(), 1), (Rf0.denominator(), -1)):
         for base, e in _mult_split(ex):
@@ -2104,6 +2425,10 @@ def hypergeometric_sum(f, var, a, b):
                     continue
                 if pole >= 0:
                     bound = max(bound, pole + 1)
+
+    if whole:
+        # the whole-lattice zero certificate: the term vanishes everywhere
+        return SR(0)
 
     try:
         skipped = 0
