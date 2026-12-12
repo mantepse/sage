@@ -232,7 +232,11 @@ def _guard_factor(base, e, j, f, var, a):
         return True, None
     op = base.operator()
     if op == EXP_OP:
-        return True, None                  # exp is entire and never vanishes
+        u = base.operands()[0]
+        lin = _linear_symbolic(u, j)
+        if lin is not None and lin[0] in QQ and lin[1] in QQ:
+            return True, None              # exp of a rational-affine argument
+        return False, None                 # the argument may have lattice poles
     if op == operator.pow:
         c, expo = base.operands()
         if j in c.variables():
@@ -279,6 +283,9 @@ def _guard_factor(base, e, j, f, var, a):
             raise ValueError("the term %s is not supported: rewrite the"
                              " Pochhammer symbol %s by the negation"
                              " identity" % (f, base.subs({j: var})))
+        if e < 0:
+            raise ValueError("the term %s is not supported: an inverted"
+                             " binomial" % f)
         if any(s != j for s in u.variables() + v.variables()):
             return True, None              # a symbolic argument is generic
         lin_u, lin_v = _linear_symbolic(u, j), _linear_symbolic(v, j)
@@ -287,9 +294,6 @@ def _guard_factor(base, e, j, f, var, a):
                                   for c in (lin_u, lin_v)]
         except (TypeError, ValueError):
             Au = None
-        if e < 0:
-            raise ValueError("the term %s is not supported: an inverted"
-                             " binomial with non-symbolic arguments" % f)
         # the arguments must be rational-linear and integer-evaluable,
         # and the upper one must not depend on the summation variable
         if Au is None or Au != 0 or not ((Av in ZZ and Bv in ZZ) or
@@ -348,6 +352,17 @@ def _guard_summand(g, j, f, var, a):
         Traceback (most recent call last):
         ...
         ValueError: the term 0^(k + 1)*sin(k) is not supported: the factor sin(k) is not certified next to a vanishing power of zero
+
+        sage: _guard_summand(exp(1/(j-1))*0^(j+1), j, exp(1/(k-1))*0^(k+1), k, 0)
+        Traceback (most recent call last):
+        ...
+        ValueError: the term 0^(k + 1)*e^(1/(k - 1)) is not supported: the factor e^(1/(k - 1)) is not certified next to a vanishing power of zero
+        sage: _guard_summand(exp(gamma(1-j))*0^(j+1), j, exp(gamma(1-k))*0^(k+1), k, 0)
+        Traceback (most recent call last):
+        ...
+        ValueError: the term 0^(k + 1)*e^(gamma(-k + 1)) is not supported: the factor e^(gamma(-k + 1)) is not certified next to a vanishing power of zero
+        sage: _guard_summand(exp(j)*0^(j+1), j, exp(k)*0^(k+1), k, 0)
+        (True, False)
     """
     if g.operator() in (add_vararg, operator.add):
         # the conversion descends sums, where it is not value-preserving
@@ -2315,6 +2330,14 @@ def hypergeometric_sum(f, var, a, b):
             Traceback (most recent call last):
             ...
             ValueError: the term gamma(1/2*k + 1/2)/((k - 1)*gamma(1/2*k - 1/2)) is not defined in the range
+            sage: hypergeometric_sum(0^(k+1)*exp(1/(k-1)), k, 0, oo)
+            Traceback (most recent call last):
+            ...
+            ValueError: the term 0^(k + 1)*e^(1/(k - 1)) is not supported: the factor e^(1/(k - 1)) is not certified next to a vanishing power of zero
+            sage: hypergeometric_sum(0^(k+1)/binomial(a, -k), k, 0, oo)
+            Traceback (most recent call last):
+            ...
+            ValueError: the term 0^(k + 1)/binomial(a, -k) is not supported: an inverted binomial
             sage: hypergeometric_sum(0^(k+1), k, 0, oo)
             0
 
